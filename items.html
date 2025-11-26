@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Items — TechFocusss Demo</title>
+  <style>
+    :root{
+      --bg:#0b0b0f;
+      --panel:#121217;
+      --card:#0f0f13;
+      --accent:#44FF5A;
+      --muted:#9aa0a6;
+      --glass: rgba(255,255,255,0.03);
+      --accent-weak: rgba(68,255,90,0.12);
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#07070a,#0f0f14);color:#fff;font-family:Inter,system-ui,Arial;}
+    .app{max-width:760px;margin:28px auto;padding:18px}
+    .header{font-size:20px;font-weight:800;color:var(--accent);margin-bottom:14px;opacity:0;transform:translateY(-8px)}
+    .card{background:var(--panel);border-radius:14px;padding:18px;box-shadow:0 8px 24px rgba(0,0,0,0.6);opacity:0;transform:translateY(10px) scale(.995)}
+    .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
+    .btn{display:block;width:100%;padding:12px;border-radius:10px;border:none;background:#1f1f23;color:#fff;font-weight:700;margin-top:12px;cursor:pointer;outline:none}
+    .controls{display:flex;gap:12px;align-items:center}
+    .loaderWrap{margin-top:12px;height:8px;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .18s, visibility .18s}
+    .loaderWrap.visible{opacity:1;visibility:visible}
+    .loader{height:4px;background:linear-gradient(90deg,var(--accent),#00e0b8);border-radius:4px;animation:loading 1s linear infinite}
+    @keyframes loading{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+    .btn.pulse{box-shadow:0 0 0 rgba(68,255,90,0);animation:btnPulse 2200ms infinite}
+    @keyframes btnPulse{0%{box-shadow:0 0 0 rgba(68,255,90,0)}50%{box-shadow:0 12px 40px rgba(68,255,90,0.06)}100%{box-shadow:0 0 0 rgba(68,255,90,0)}}
+
+    .list{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;min-height:100px}
+    .item-card{background:linear-gradient(180deg,var(--card), #0b0b0f);padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);text-align:left;display:flex;gap:12px;align-items:center;min-height:84px;transition:transform .18s, box-shadow .18s, opacity .2s, transform .2s;opacity:0; transform: translateY(8px);}
+    .item-card.show{opacity:1; transform: translateY(0); }
+    .thumb{width:64px;height:64px;border-radius:10px;background:var(--glass);display:flex;align-items:center;justify-content:center;font-size:26px;border:1px solid rgba(255,255,255,0.03)}
+    .title{font-size:15px;font-weight:800;margin-bottom:4px}
+    .subtitle{font-size:13px;color:var(--muted);line-height:1.1}
+    .tag{font-size:11px;padding:6px 8px;border-radius:999px;background:var(--accent-weak);color:var(--accent);font-weight:700;margin-left:auto}
+    .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#111;padding:10px 14px;border-radius:10px;border:1px solid #222}
+
+    /* intro (total ~2.6s) */
+    .header.intro{animation:introHeader 620ms ease-out 120ms forwards}
+    .card.intro{animation:introCard 1000ms cubic-bezier(.2,.9,.2,1) 420ms forwards}
+    @keyframes introHeader{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes introCard{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+    .meta.shimmer{position:relative;overflow:hidden}
+    .meta.shimmer::after{content:"";position:absolute;left:-60%;top:0;height:100%;width:60%;background:linear-gradient(90deg,transparent, rgba(255,255,255,0.04), transparent);transform:skewX(-12deg);animation:shimmer 2200ms linear infinite}
+    @keyframes shimmer{0%{left:-60%}100%{left:160%}}
+
+    @media (max-width:720px){.app{padding:12px}.list{grid-template-columns:repeat(2,1fr)}.thumb{width:56px;height:56px;font-size:22px}}
+    @media (max-width:420px){.list{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="hdr" class="header intro">Items — Live Demo</div>
+    <div id="card" class="card intro">
+      <div id="meta" class="meta shimmer">Tap to load items from server</div>
+      <div class="controls">
+        <button id="loadBtn" class="btn pulse">Load Items</button>
+      </div>
+      <div id="loaderWrap" class="loaderWrap" aria-hidden="true"><div class="loader"></div></div>
+      <div id="list" class="list" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <script>
+    const loadBtn = document.getElementById('loadBtn');
+    const loaderWrap = document.getElementById('loaderWrap');
+    const list = document.getElementById('list');
+    const meta = document.getElementById('meta');
+
+    // stop shimmer after intro (2.6s)
+    setTimeout(() => meta.classList.remove('shimmer'), 2600);
+
+    function showLoader(show){
+      loaderWrap.classList.toggle('visible', show);
+      loaderWrap.setAttribute('aria-hidden', show ? 'false' : 'true');
+      loadBtn.disabled = show;
+      loadBtn.textContent = show ? 'Loading...' : 'Load Items';
+      loadBtn.classList.toggle('pulse', !show);
+    }
+
+    function renderItems(items){
+      list.innerHTML = '';
+      items.forEach((it, i) => {
+        const el = document.createElement('div');
+        el.className = 'item-card';
+        const emoji = it.icon || (it.title.toLowerCase().includes('airpod') ? '🎧' : it.title.toLowerCase().includes('watch') ? '⌚️' : '🖱️');
+        el.innerHTML = `<div class="thumb">${emoji}</div><div style="flex:1"><div class="title">${it.title}</div><div class="subtitle">${it.desc || '—'}</div></div>${it.tag ? `<div class="tag">${it.tag}</div>` : ''}`;
+        list.appendChild(el);
+        requestAnimationFrame(() => setTimeout(() => el.classList.add('show'), 80 * i));
+      });
+    }
+
+    loadBtn.addEventListener('click', async () => {
+      showLoader(true);
+      const start = Date.now();
+      try {
+        const res = await fetch('/api/items?demo=1', { method: 'GET', cache:'no-store' });
+        if (!res.ok) throw new Error('Server error ' + res.status);
+        const items = await res.json();
+        const minLoader = 800;
+        const elapsed = Date.now() - start;
+        const left = elapsed < minLoader ? (minLoader - elapsed) : 0;
+        setTimeout(() => { showLoader(false); renderItems(items); }, left);
+      } catch (err) {
+        showLoader(false);
+        list.innerHTML = `<div style="grid-column:1/-1;color:#ff6b6b;text-align:center">Error: ${err.message}</div>`;
+        console.error('Fetch error:', err);
+      }
+    });
+  </script>
+</body>
+</html>
